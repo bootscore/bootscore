@@ -31,7 +31,12 @@ WooCommerce Buttons - Bootscore v7.0.0
   // .btn-loader with position utilities from wc-ajax-cart.php and ajax-cart.js, centered with inset 0 and
   // margin auto (translate-middle would be overwritten by the spinner's rotate animation).
   // text-fill-color hides the text but keeps color, which the spinner border uses (currentcolor).
+  // Icons fill with currentcolor and ignore text-fill-color, so they are hidden on their own.
   .loading:has(> .btn-loader:not([hidden])) {
     -webkit-text-fill-color: transparent;
+
+    > svg {
+      visibility: hidden;
+    }
   }
 }
