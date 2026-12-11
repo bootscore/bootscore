@@ -116,7 +116,7 @@ jQuery(function ($) {
         let data = response.responseJSON.data;
 
         let outputHtml;
-        if (response.status === 400 || response.status === 401) {
+        if (response.status === 400 || response.status === 401 || response.status === 429) {
           outputHtml = data.message;
         } else {
           outputHtml = __('Technical error', 'bootscore') + ' ' + '(' + response.status + ')';
