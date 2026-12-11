@@ -4,7 +4,7 @@
  * WooCommerce AJAX login
  *
  * @package Bootscore 
- * @version 6.3.0
+ * @version 6.5.3
  */
 
 
@@ -28,44 +28,43 @@ function load_account_menu_html() {
 }
 
 /**
- * Detect and return the client's IP address.
+ * Client IP address for the AJAX login rate limit
  *
- * This function checks various server variables to determine the correct client IP,
- * handling cases where proxies or other intermediate systems may alter the apparent IP.
+ * Uses REMOTE_ADDR only. Headers like Client-IP or X-Forwarded-For are set by the client
+ * and can be spoofed to bypass the rate limit.
  *
- * @return string|null The IP address of the client, or null if it cannot be determined.
+ * Sites behind a reverse proxy or CDN can return the real client IP with the filter, e.g.
+ * add_filter('bootscore/wc_ajax_login/user_ip', fn() => $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
+ * Only do this if the proxy overwrites that header, otherwise it can be spoofed again.
+ *
+ * @return string The IP address of the client, or an empty string if it cannot be determined.
  */
-  function bootscore_get_user_ip() {
-    global $user_ip;
+function bootscore_get_user_ip() {
+  $remote_addr = isset($_SERVER['REMOTE_ADDR']) ? wp_unslash($_SERVER['REMOTE_ADDR']) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated below
+  $user_ip     = apply_filters('bootscore/wc_ajax_login/user_ip', $remote_addr);
 
-    if (!is_null($user_ip)) { // We've already discovered the browser's IP address.
-      return $user_ip;
-    }
+  return (string) filter_var($user_ip, FILTER_VALIDATE_IP);
+}
 
-    if ( !empty($_SERVER['HTTP_CLIENT_IP']) ) {
-      $user_ip = filter_var($_SERVER['HTTP_CLIENT_IP'], FILTER_VALIDATE_IP);
-    } elseif ( !empty($_SERVER['HTTP_X_FORWARDED_FOR']) ) {
-      $user_ip = filter_var($_SERVER['HTTP_X_FORWARDED_FOR'], FILTER_VALIDATE_IP);
-    } else {
-      $user_ip = filter_var($_SERVER['REMOTE_ADDR'], FILTER_VALIDATE_IP);
-    }
 
-    // If no IP was found -> Check for X-Forwarded-For (godaddy)
-    if (empty($user_ip) && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-      $forwarded_ips = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
-      foreach ($forwarded_ips as $ip) {
-        $ip = trim($ip);
-        // There could be multiple IPs in the X-Forwarded-For header
-        // The first in the chain should be the right one
-        if (filter_var($ip, FILTER_VALIDATE_IP)) {
-          $user_ip = $ip;
-          break;
-        }
-      }
-    }
+/**
+ * Transient keys for the AJAX login rate limit
+ *
+ * Failed attempts are counted per IP and per username. The username key also slows down
+ * attacks that use many IPs against one account.
+ *
+ * @param string $username Entered username or email.
+ * @return string[]
+ */
+function bootscore_ajax_login_rate_limit_keys($username) {
+  $keys = ['bootscore_login_ip_' . md5(bootscore_get_user_ip())];
 
-    return $user_ip;
+  if ($username !== '') {
+    $keys[] = 'bootscore_login_user_' . md5(strtolower($username));
   }
+
+  return $keys;
+}
 
 
 /**
@@ -73,56 +72,85 @@ function load_account_menu_html() {
  */
 add_action('wp_ajax_nopriv_ajax_login', 'ajax_login');
 function ajax_login() {
-  // Check if there is no IP address, just die
-  if ( empty ($user_ip = bootscore_get_user_ip()) ) {
-    die();
-  }
-  $user_key = 'login_attempt_' . $user_ip;
-  // If there are too little time between logins, output: 'Slow down a bit.'
-  if ( get_transient($user_key) ) {
-    $response['message'] = __('Slow down a bit.', 'bootscore');
-    wp_send_json_error($response, 400);
-  } else {
-      set_transient($user_key, '1', 3);
-  }
 
   $response = [
     'isLoggedIn' => false,
     'errorMessage' => ''
   ];
 
-  $username = sanitize_text_field($_POST['username'] ?? '');
-  $password = sanitize_text_field($_POST['password'] ?? '');
-
+  // Check if there is no IP address, just die
+  if (bootscore_get_user_ip() === '') {
+    die();
+  }
 
   // If the nonce is not the right one, output: 'Login form expired, please refresh page.'
-  if (!isset($_POST['woocommerceLoginNonce']) || !wp_verify_nonce($_POST['woocommerceLoginNonce'], 'woocommerce-login') ) {
-    $response['message'] =  '<strong>' . __( 'Error:', 'woocommerce' ) . '</strong> ' . __( 'Login form expired, please refresh page.', 'bootscore' );
+  // Checked first, so requests with an invalid nonce don't write anything to the database
+  if (!isset($_POST['woocommerceLoginNonce']) || !wp_verify_nonce(sanitize_key(wp_unslash($_POST['woocommerceLoginNonce'])), 'woocommerce-login')) {
+    $response['message'] = '<strong>' . __('Error:', 'woocommerce') . '</strong> ' . __('Login form expired, please refresh page.', 'bootscore');
     wp_send_json_error($response, 400);
   }
+
+  // Like wp_signon(): the password is used as entered, sanitize_text_field() would change passwords with
+  // characters like < or % and those users couldn't log in
+  $username = trim(wp_unslash($_POST['username'] ?? '')); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- checked by wp_signon()
+  $password = wp_unslash($_POST['password'] ?? ''); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- passwords are not sanitized
+  $remember = filter_var(sanitize_text_field(wp_unslash($_POST['rememberMe'] ?? '')), FILTER_VALIDATE_BOOLEAN);
 
   // Standard Error Handling in Frontend, this is just for bots
-  if ( empty($username)|| empty($password) ) {
+  if ($username === '' || $password === '') {
     wp_send_json_error($response, 400);
   }
 
+  // Rate limit: max failed attempts per IP and per username in a time window
+  $max_attempts = (int) apply_filters('bootscore/wc_ajax_login/max_attempts', 5);
+  $lockout_time = (int) apply_filters('bootscore/wc_ajax_login/lockout_time', 15 * MINUTE_IN_SECONDS);
+  $keys         = bootscore_ajax_login_rate_limit_keys($username);
 
-  $user = wp_authenticate($username, $password);
-  $remember = filter_var(sanitize_text_field($_POST['rememberMe'] ?? ''), FILTER_VALIDATE_BOOLEAN);
+  foreach ($keys as $key) {
+    if ((int) get_transient($key) >= $max_attempts) {
+      $response['message'] = '<strong>' . __('Error:', 'woocommerce') . '</strong> ' . __('Too many failed login attempts. Please try again later.', 'bootscore');
+      wp_send_json_error($response, 429);
+    }
+  }
 
-  // If the user do not exist, output: 'This combination of access data was not found in our database.'
-  if ( !is_a($user, 'WP_User') ) {
-    $response['message'] = '<strong>' . __( 'Error:', 'woocommerce' ) . '</strong> ' . __( 'This combination of access data was not found in our database.', 'bootscore' );
+  // Same hooks as the WooCommerce login form (WC_Form_Handler::process_login()),
+  // so CAPTCHA and anti-bot plugins can validate this login too
+  $validation_error = new WP_Error();
+  $validation_error = apply_filters('woocommerce_process_login_errors', $validation_error, $username, $password);
+
+  if (is_wp_error($validation_error) && $validation_error->get_error_code()) {
+    $response['message'] = '<strong>' . __('Error:', 'woocommerce') . '</strong> ' . wp_kses_post($validation_error->get_error_message());
     wp_send_json_error($response, 401);
   }
 
+  $credentials = apply_filters('woocommerce_login_credentials', [
+    'user_login'    => $username,
+    'user_password' => $password,
+    'remember'      => $remember,
+  ]);
+
+  // wp_signon() runs the core authenticate filters, sets the auth cookie and fires wp_login
+  $user = wp_signon($credentials, is_ssl());
+
+  // If the user do not exist, output: 'This combination of access data was not found in our database.'
+  if (is_wp_error($user)) {
+    foreach ($keys as $key) {
+      set_transient($key, (int) get_transient($key) + 1, $lockout_time);
+    }
+
+    $response['message'] = '<strong>' . __('Error:', 'woocommerce') . '</strong> ' . __('This combination of access data was not found in our database.', 'bootscore');
+    wp_send_json_error($response, 401);
+  }
+
+  // Successful login resets the counters
+  foreach ($keys as $key) {
+    delete_transient($key);
+  }
+
   wp_set_current_user($user->ID);
-  // If the user click "Remember me" -> remembered for 14 days
-  wp_set_auth_cookie($user->ID, $remember);
-  do_action('wp_login', $user->user_login, $user);
 
   $response['message'] = sprintf(
-    __( 'Welcome', 'bootscore' ) . '<strong> %s</strong>!',
+    __('Welcome', 'bootscore') . '<strong> %s</strong>!',
     esc_html($username)
   );
   $response['isLoggedIn'] = true;
