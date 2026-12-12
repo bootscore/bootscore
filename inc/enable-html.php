@@ -4,7 +4,7 @@
  * Enable HTML
  *
  * @package Bootscore 
- * @version 5.3.3
+ * @version 7.0.0
  */
 
 
@@ -29,6 +29,33 @@ foreach (array('term_description') as $filter) {
 
 /**
  * Enable HTML in author bio
+ *
+ * Only users who can publish posts get the post content HTML (wp_filter_post_kses) in their bio,
+ * they can already publish the same HTML in posts. All other users (subscribers, contributors,
+ * customers) keep the WordPress default (wp_filter_kses), because the bio is shown on the
+ * public author archive.
  */
 remove_filter('pre_user_description', 'wp_filter_kses');
-add_filter('pre_user_description', 'wp_filter_post_kses');
+add_filter('pre_user_description', 'bootscore_filter_user_description');
+function bootscore_filter_user_description($description) {
+  if (current_user_can('publish_posts')) {
+    return wp_filter_post_kses($description);
+  }
+
+  return wp_filter_kses($description);
+}
+
+
+/**
+ * Filter the author bio on output
+ *
+ * Applies the same rule to bios that were saved before, based on the author's capabilities.
+ */
+add_filter('get_the_author_description', 'bootscore_kses_author_description', 10, 2);
+function bootscore_kses_author_description($description, $user_id) {
+  if ($user_id && user_can($user_id, 'publish_posts')) {
+    return wp_kses_post($description);
+  }
+
+  return wp_kses_data($description);
+}
