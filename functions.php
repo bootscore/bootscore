@@ -55,23 +55,25 @@ require_once get_template_directory() . '/inc/deprecated.php';              // F
 require_once get_template_directory() . '/inc/tinymce-editor.php';          // Fix body margin and font-family in backend if classic editor is used
 //require_once get_template_directory() . '/inc/updater/updater-config.php'; // Load theme's own update configuration
 
-// Blocks
-// Patterns
-require_once get_template_directory() . '/inc/blocks/patterns.php';         // Register pattern category and script to hide wp-block classes
+if (apply_filters('bootscore/enable/bootscore/blocks', true)) {
+  // Blocks
+  // Patterns
+  require_once get_template_directory() . '/inc/blocks/patterns.php';         // Register pattern category and script to hide wp-block classes
 
-// Widgets
-require_once get_template_directory() . '/inc/blocks/block-widget-archives.php';        // Archive block
-require_once get_template_directory() . '/inc/blocks/block-widget-calendar.php';        // Calendar block
-require_once get_template_directory() . '/inc/blocks/block-widget-categories.php';      // Categories block
-require_once get_template_directory() . '/inc/blocks/block-widget-latest-comments.php'; // Latest posts block
-require_once get_template_directory() . '/inc/blocks/block-widget-latest-posts.php';    // Latest posts block
-require_once get_template_directory() . '/inc/blocks/block-widget-search.php';          // Searchform block
+  // Widgets
+  require_once get_template_directory() . '/inc/blocks/block-widget-archives.php';        // Archive block
+  require_once get_template_directory() . '/inc/blocks/block-widget-calendar.php';        // Calendar block
+  require_once get_template_directory() . '/inc/blocks/block-widget-categories.php';      // Categories block
+  require_once get_template_directory() . '/inc/blocks/block-widget-latest-comments.php'; // Latest posts block
+  require_once get_template_directory() . '/inc/blocks/block-widget-latest-posts.php';    // Latest posts block
+  require_once get_template_directory() . '/inc/blocks/block-widget-search.php';          // Searchform block
 
-// Contents
-require_once get_template_directory() . '/inc/blocks/block-buttons.php'; // Button block
-require_once get_template_directory() . '/inc/blocks/block-code.php';    // Code block
-require_once get_template_directory() . '/inc/blocks/block-quote.php';   // Quote block
-require_once get_template_directory() . '/inc/blocks/block-table.php';   // Table block
+  // Contents
+  require_once get_template_directory() . '/inc/blocks/block-buttons.php'; // Button block
+  require_once get_template_directory() . '/inc/blocks/block-code.php';    // Code block
+  require_once get_template_directory() . '/inc/blocks/block-quote.php';   // Quote block
+  require_once get_template_directory() . '/inc/blocks/block-table.php';   // Table block
+}
 
 // Disable unsupported blocks and patterns
 if (apply_filters('bootscore/disable/unsupported/blocks', false)) {
