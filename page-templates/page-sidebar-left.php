@@ -46,7 +46,7 @@ get_header();
             <?php do_action( 'bootscore_before_entry_footer', 'page-sidebar-left' ); ?>
 
             <div class="entry-footer">
-              <?php comments_template(); ?>
+              <?php do_action('bootscore_entry_footer_content', 'page-sidebar-left'); ?>
             </div>
 
           </main>

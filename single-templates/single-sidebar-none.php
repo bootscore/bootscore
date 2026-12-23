@@ -47,15 +47,7 @@ get_header();
         <?php do_action( 'bootscore_before_entry_footer', 'single-sidebar-none' ); ?>
 
         <div class="entry-footer">
-          <div class="mb-4">
-            <?php bootscore_tags(); ?>
-          </div>
-        
-          <?php do_action( 'bootscore_before_single_pagination', 'single-sidebar-none' ); ?>
-          
-          <?php bootscore_single_pagination(); ?>
-          
-          <?php comments_template(); ?>
+          <?php do_action('bootscore_entry_footer_content', 'single-sidebar-none'); ?>
         </div>
 
       </main>
