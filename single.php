@@ -53,12 +53,6 @@ get_header();
                 <?php bootscore_tags(); ?>
               </div>
               
-              <?php 
-                // Related posts using bs Swiper plugin
-                // Deprecated, new action bootscore_before_pagination will be used for related posts
-                if (function_exists('bootscore_related_posts')) bootscore_related_posts(); 
-              ?>
-              
               <?php do_action( 'bootscore_before_single_pagination', 'single' ); ?>
               
               <?php bootscore_single_pagination(); ?>
