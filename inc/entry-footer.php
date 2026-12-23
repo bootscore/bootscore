@@ -32,11 +32,17 @@ if (!function_exists('bootscore_entry_footer_tags')) :
     if (!is_single()) {
       return;
     }
-    ?>
-    <div class="mb-4">
-      <?php bootscore_tags(); ?>
-    </div>
-    <?php
+
+    // Only output the wrapper if the post has tags
+    ob_start();
+    bootscore_tags();
+    $tags = ob_get_clean();
+
+    if (trim($tags) === '') {
+      return;
+    }
+
+    echo '<div class="mb-4">' . $tags . '</div>';
   }
 endif;
 add_action('bootscore_entry_footer_content', 'bootscore_entry_footer_tags', 10);
