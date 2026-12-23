@@ -24,6 +24,7 @@ require_once get_template_directory() . '/inc/columns.php';                 // M
 require_once get_template_directory() . '/inc/comments.php';                // Comments
 require_once get_template_directory() . '/inc/enable-html.php';             // Enable HTML in category and author description
 require_once get_template_directory() . '/inc/enqueue.php';                 // Enqueue scripts and styles
+require_once get_template_directory() . '/inc/entry-footer.php';            // Entry footer: tags, post navigation, pagination and comments via action hook
 require_once get_template_directory() . '/inc/excerpt.php';                 // Adds excerpt to pages
 require_once get_template_directory() . '/inc/icons.php';                   // Allowed HTML for inline SVG icons output via bootscore/icon/* filters
 require_once get_template_directory() . '/inc/alerts.php';                  // Alerts

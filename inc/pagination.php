@@ -64,8 +64,6 @@ if (!function_exists('bootscore_pagination_render')) :
 
 endif;
 
-add_action('bootscore_loop_pagination', 'bootscore_pagination_render');
-
 
 /**
  * Single post pagination

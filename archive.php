@@ -101,8 +101,7 @@ get_header();
           <?php do_action('bootscore_after_loop', 'archive'); ?>
 
           <div class="entry-footer">
-            <?php do_action('bootscore_before_loop_pagination', 'archive'); ?>
-            <?php do_action('bootscore_loop_pagination'); ?>            
+            <?php do_action('bootscore_entry_footer_content', 'archive'); ?>
           </div>
 
         </main>
